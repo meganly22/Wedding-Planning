@@ -729,7 +729,7 @@ function parseInviteCode(raw){
   let c=raw.trim();
   const i=c.indexOf('#join='); if(i>=0) c=c.slice(i+6);
   const parts=c.split('.');
-  if(parts.length!==2||!/^[A-Za-z0-9]+$/.test(parts[0])||!/^[a-f0-9]{32}$/.test(parts[1])) return null;
+  if(parts.length!==2||!/^[A-Za-z0-9_-]+$/.test(parts[0])||!/^[a-f0-9]{32}$/.test(parts[1])) return null;
   return {wid:parts[0], token:parts[1]};
 }
 
