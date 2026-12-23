@@ -191,6 +191,7 @@ body.viewer .kb-card{cursor:default;}
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-auth-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-firestore-compat.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-functions-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.9.0/mammoth.browser.min.js"></script>
   <script>
   const firebaseConfig = {
@@ -204,6 +205,7 @@ body.viewer .kb-card{cursor:default;}
   firebase.initializeApp(firebaseConfig);
   var db = firebase.firestore();
   var auth = firebase.auth();
+  var callClaudeFn = firebase.app().functions('us-central1').httpsCallable('claude', {timeout: 300000});
   </script>
 </head>
 <body>
@@ -415,13 +417,7 @@ body.viewer .kb-card{cursor:default;}
         <button class="btn bp" onclick="addCustomCategory()">Add</button>
       </div>
     </div>
-    <div class="scard">
-      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Anthropic API Key</div>
-      <div style="font-size:12px;color:#888;margin-bottom:10px;">For AI Import + AI Checklist. Get one free at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a></div>
-      <div style="display:flex;gap:8px;"><input type="password" id="st-key" placeholder="sk-ant-..." style="flex:1;padding:8px 11px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;"><button class="btn bp" onclick="saveKey()">Save</button></div>
-      <div id="st-key-ok" style="font-size:12px;margin-top:6px;color:#2d7a4f;display:none;"></div>
-    </div>
-    <div class="scard" id="share-card">
+        <div class="scard" id="share-card">
       <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Sharing &amp; access</div>
       <div style="font-size:12px;color:#888;margin-bottom:12px;">Invite your partner or planner. Invite links work for any signed-in account until you revoke them. Viewers can see everything but can't change anything.</div>
       <div style="font-size:11px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;">People with access</div>
@@ -602,9 +598,7 @@ body.viewer .kb-card{cursor:default;}
     </div>
     <div class="ostep" id="ob-3">
       <h2>✦ AI features</h2>
-      <p class="sub">Paste messy vendor data and Claude cleans it up. Needs a free Anthropic API key.</p>
-      <div style="font-size:12px;color:#888;margin-bottom:12px;">Get one at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> → API Keys.</div>
-      <div class="fg"><label>API Key (optional)</label><input type="password" id="ob-key" placeholder="sk-ant-..."></div>
+      <p class="sub">Paste messy vendor data or upload contracts and Claude turns them into budget lines. Included with your account.</p>
       <div class="ofoot"><button class="skip" onclick="obGo(2)">← Back</button><button class="btn bp" onclick="finishOnboard()">Get started →</button></div>
     </div>
   </div>
@@ -915,7 +909,6 @@ async function persist(){
   } catch(e) { console.error('Save error:', e); toast('Save failed — check connection'); }
 }
 
-function getKey(){return localStorage.getItem('wp-apikey')||'';}
 function catObj(c){return typeof c==='string'?{name:c,emoji:'🏷'}:{name:c.name||'',emoji:c.emoji||'🏷'};}
 function allCategories(){return [...DEFAULT_CATS,...customCats.map(catObj)];}
 function catEmoji(n){const c=allCategories().find(c=>c.name===n);return c?c.emoji:'📦';}
@@ -1497,7 +1490,6 @@ function renderCalendar(){
 }
 function calNav(delta){if(!_calMonth)return;let{y,m}=_calMonth;m+=delta;if(m<0){m=11;y--;}else if(m>11){m=0;y++;}_calMonth={y,m};renderChecklist();}
 async function generateChecklist(){
-  const key=getKey();if(!key){alert('Add API key in Settings.');return;}
   const prompt=document.getElementById('cl-prompt').value.trim();if(!prompt){alert('Describe your wedding.');return;}
   document.getElementById('cl-btn').disabled=true;document.getElementById('cl-loading').style.display='inline';
   try{
@@ -1571,7 +1563,6 @@ function pdfForItem(d){
 
 // ── AI IMPORT ─────────────────────────────────────────────────────────────────
 async function runExtract(){
-  const key=getKey();if(!key){alert('Add API key in Settings.');return;}
   const text=document.getElementById('ai-input').value.trim();
   if(_aiFiles.some(f=>f.status==='reading')){alert('Some files are still processing — wait a moment and try again.');return;}
   const ready=_aiFiles.filter(f=>f.status==='ready');
@@ -1833,22 +1824,14 @@ function aiToVendor(d,contractPDF){
 
 // ── CLAUDE ────────────────────────────────────────────────────────────────────
 async function callClaude(system,user,maxTokens){
-  const key=getKey();if(!key)throw new Error('No API key. Add it in Settings.');
-  const r=await fetch('https://api.anthropic.com/v1/messages',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:maxTokens||5000,system,messages:[{role:'user',content:typeof user==='string'?user:user}]})
-  });
-  if(!r.ok){
-    const e=await r.json().catch(()=>({}));
-    throw new Error(e.error?.message||'API error '+r.status);
+  if(!isEditor()||!weddingCode) throw new Error('Only editors can use AI features.');
+  try{
+    const r=await callClaudeFn({weddingId:weddingCode,system,user,maxTokens});
+    if(typeof r.data.remaining==='number') toast(r.data.remaining+' AI runs left this month');
+    return r.data.text;
+  }catch(e){
+    throw new Error(e.message||'AI request failed');
   }
-  const d=await r.json();
-  // content may have multiple blocks (text, tool_use etc) — find the first text block
-  if(!d.content||!d.content.length) throw new Error('Empty response from Claude. The PDF may be too large or the request timed out.');
-  const textBlock = d.content.find(b=>b.type==='text');
-  if(!textBlock||textBlock.text===undefined) throw new Error('No text in Claude response. Raw: '+JSON.stringify(d.content).slice(0,200));
-  return textBlock.text;
 }
 
 // ── CSV ────────────────────────────────────────────────────────────────────────
@@ -1886,9 +1869,7 @@ function loadSettings(){
   renderCustomCatList();
   document.getElementById('new-cat-emoji').value='🏷';
   renderEmojiPicker('new-cat-emoji-picker','new-cat-emoji');
-  const ks=document.getElementById('st-key-ok');
-  if(getKey()){ks.style.display='block';ks.textContent='✓ API key saved.';}else ks.style.display='none';
-  if(!isEditor()) document.querySelectorAll('#page-settings input:not(#st-key),#page-settings select').forEach(el=>{ if(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date') el.disabled=true; else el.readOnly=true; });
+  if(!isEditor()) document.querySelectorAll('#page-settings input,#page-settings select').forEach(el=>{ if(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date') el.disabled=true; else el.readOnly=true; });
 }
 function saveSettings(){
   settings.p1=document.getElementById('st-p1').value.trim();
@@ -1899,15 +1880,6 @@ function saveSettings(){
   settings.budget=parseFloat(document.getElementById('st-budget').value)||0;
   settings.currency=document.getElementById('st-currency').value;
   persist();updateTitle();renderBudget();renderChecklist();toast('Saved!');
-}
-function saveKey(){
-  const k=document.getElementById('st-key').value.trim();
-  if(!k.startsWith('sk-ant-')){alert('Key should start with sk-ant-');return;}
-  localStorage.setItem('wp-apikey',k);
-  document.getElementById('st-key').value='';
-  document.getElementById('st-key-ok').style.display='block';
-  document.getElementById('st-key-ok').textContent='✓ API key saved.';
-  toast('API key saved!');
 }
 function addCustomCategory(){
   const name=document.getElementById('new-cat-input').value.trim();if(!name)return;
@@ -1926,7 +1898,7 @@ function renderCustomCatList(){
   if(!customCats.length){el.innerHTML='<div style="font-size:12px;color:#bbb;">No custom categories yet.</div>';return;}
   el.innerHTML=customCats.map((c,i)=>{const o=catObj(c);return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px;border-bottom:1px solid #f5f0ec;"><span>${o.emoji} ${esc(o.name)}</span><button onclick="removeCustomCategoryAt(${i})" class="bsm bd" style="padding:2px 8px;">Remove</button></div>`;}).join('');
 }
-function clearAll(){if(!confirm('Clear this device\'s saved session and API key? Your wedding data stays safe in your account.'))return;localStorage.removeItem('wp-code');localStorage.removeItem('wp-apikey');auth.signOut().then(()=>location.reload());}
+function clearAll(){if(!confirm('Clear this device\'s saved session? Your wedding data stays safe in your account.'))return;localStorage.removeItem('wp-code');auth.signOut().then(()=>location.reload());}
 function updateTitle(){const names=[settings.p1,settings.p2].filter(Boolean).join(' & ');document.getElementById('nav-title').textContent='💍 '+(names||'Wedding Planner');document.getElementById('nav-title').title=weddingCode?'Code: '+weddingCode:'';}
 
 // ── BACKUP ────────────────────────────────────────────────────────────────────
@@ -1967,8 +1939,6 @@ async function finishOnboard(){
   settings.location=document.getElementById('ob-location').value.trim();
   const b=parseFloat(document.getElementById('ob-budget').value);if(b>0)settings.budget=b;
   settings.currency=document.getElementById('ob-currency').value;
-  const k=document.getElementById('ob-key').value.trim();
-  if(k.startsWith('sk-ant-'))localStorage.setItem('wp-apikey',k);
   await persist();localStorage.setItem('wp-onboarded-'+weddingCode,'1');
   document.getElementById('onboard').style.display='none';
   updateTitle();renderBudget();renderChecklist();renderContacts();
@@ -1993,6 +1963,7 @@ function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t
 });
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
+localStorage.removeItem('wp-apikey');
 auth.onAuthStateChanged(async user=>{
   currentUser=user;
   if(!user){ showAuthScreen(); return; }
