@@ -1,7 +1,7 @@
 'use strict';
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { defineSecret, defineInt, defineString } = require('firebase-functions/params');
+const { defineSecret, defineInt, defineString, defineBoolean } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const { validateRequest, monthKey, checkQuota } = require('./validate');
 
@@ -11,6 +11,8 @@ const db = admin.firestore();
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const AI_MONTHLY_LIMIT = defineInt('AI_MONTHLY_LIMIT', { default: 30 });
 const AI_MODEL = defineString('AI_MODEL', { default: 'claude-sonnet-4-6' });
+// Monitor mode by default: requests without a valid App Check token are logged, not rejected.
+const APP_CHECK_ENFORCE = defineBoolean('APP_CHECK_ENFORCE', { default: false });
 
 // Reserves one unit of this user's monthly quota, or throws resource-exhausted.
 async function reserveQuota(uid, limit) {
@@ -37,6 +39,11 @@ exports.claude = onCall(
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to use AI features.');
     const uid = request.auth.uid;
+
+    if (!request.app) {
+      if (APP_CHECK_ENFORCE.value()) throw new HttpsError('failed-precondition', 'App verification failed. Reload the page and try again.');
+      console.warn('App Check: request without a valid token', { uid });
+    }
 
     let input;
     try {

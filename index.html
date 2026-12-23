@@ -190,6 +190,7 @@ body.viewer .kb-card{cursor:default;}
 </style>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-auth-compat.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-check-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-firestore-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-functions-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.9.0/mammoth.browser.min.js"></script>
@@ -203,6 +204,12 @@ body.viewer .kb-card{cursor:default;}
     appId: "1:480447032198:web:d6f23360c804f1038d9a07"
   };
   firebase.initializeApp(firebaseConfig);
+  // reCAPTCHA site key from Firebase console -> App Check -> Apps. Leave empty to disable App Check.
+  var APP_CHECK_SITE_KEY = '';
+  if (APP_CHECK_SITE_KEY) {
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    firebase.appCheck().activate(APP_CHECK_SITE_KEY, true);
+  }
   var db = firebase.firestore();
   var auth = firebase.auth();
   var callClaudeFn = firebase.app().functions('us-central1').httpsCallable('claude', {timeout: 300000});
