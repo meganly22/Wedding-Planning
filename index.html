@@ -205,7 +205,7 @@ body.viewer .kb-card{cursor:default;}
   };
   firebase.initializeApp(firebaseConfig);
   // reCAPTCHA site key from Firebase console -> App Check -> Apps. Leave empty to disable App Check.
-  var APP_CHECK_SITE_KEY = '';
+  var APP_CHECK_SITE_KEY = '6LcSgE8uAAAAADLTJXvMLRuI4YfTW9bQKZk98cnQ';
   if (APP_CHECK_SITE_KEY) {
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     firebase.appCheck().activate(APP_CHECK_SITE_KEY, true);
