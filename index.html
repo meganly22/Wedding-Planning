@@ -177,6 +177,16 @@ nav h1{font-size:16px;font-weight:700;color:#8b5e52;padding:14px 0;margin-right:
 
 .toast{position:fixed;bottom:22px;right:22px;background:#2d7a4f;color:#fff;padding:11px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:999;opacity:0;transition:opacity .25s;pointer-events:none;}
 .toast.show{opacity:1;}
+
+/* viewer (read-only) mode — applied via body.viewer so it also covers dynamically rendered elements */
+body.viewer .bp, body.viewer .bd, body.viewer .add-pay-form,
+body.viewer [onclick*="openVendorModal()"], body.viewer [onclick*="openExtractEditor"], body.viewer [onclick*="deleteVendor"],
+body.viewer [onclick*="saveVendor"], body.viewer [onclick*="openAddTaskModal"], body.viewer [onclick*="resetChecklist"],
+body.viewer [onclick*="openCategoryModal"], body.viewer [onclick*="openMoveCategory"], body.viewer [onclick*="removePayment"],
+body.viewer [onclick*="deleteTask"], body.viewer [onclick*="removeCustomCategory"], body.viewer [onclick*="generateChecklist"]{display:none !important;}
+body.viewer [onclick*="toggleTask"], body.viewer [onclick*="openMarkPaid"], body.viewer [onclick*="togglePaymentPaid"],
+body.viewer [onchange*="setTaskDue"], body.viewer [onchange*="setTaskStatus"], body.viewer [onchange*="setModalPaymentDate"]{pointer-events:none;opacity:.55;}
+body.viewer .kb-card{cursor:default;}
 </style>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-auth-compat.min.js"></script>
@@ -823,14 +833,12 @@ async function renderSharing(){
 function applyRoleUI(){
   if (!isEditor()) {
     $('share-card').style.display='none';
-    document.querySelectorAll(
-      '.bp, .bd, .add-pay-form, [onclick*="openVendorModal"], [onclick*="openExtractEditor"], [onclick*="deleteVendor"], [onclick*="saveVendor"], [onclick*="openAddTaskModal"], [onclick*="resetChecklist"], [onclick*="openCategoryModal"]'
-    ).forEach(el => el.style.display='none');
+    document.body.classList.add('viewer');
     document.querySelectorAll('.nb').forEach(nb=>{
       if(['ai','csvimport'].includes(nb.dataset.page)) nb.style.display='none';
     });
     const badge = document.createElement('span');
-    badge.textContent = '👁 Viewer';
+    badge.textContent = '👁 View only';
     badge.style.cssText = 'font-size:11px;color:#aaa;padding:14px 8px;';
     document.querySelector('nav').appendChild(badge);
   }
@@ -1292,7 +1300,17 @@ function openVendorModal(idx){
   document.getElementById('p-cur').value='USD';
   document.getElementById('p-paid').checked=false;
   renderPaymentList();
+  if(!isEditor()) makeVendorModalReadOnly();
   document.getElementById('m-vendor').classList.add('open');
+}
+function makeVendorModalReadOnly(){
+  const box=document.querySelector('#m-vendor .mbox');
+  document.getElementById('m-ven-title').textContent='Vendor details (view only)';
+  box.querySelectorAll('input,select,textarea').forEach(el=>{
+    if(el.type==='hidden') return;
+    if(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date') el.disabled=true; else el.readOnly=true;
+  });
+  const cancel=box.querySelector('.bcancel'); if(cancel) cancel.textContent='Close';
 }
 function renderPaymentList(){
   const el=document.getElementById('v-pay-list');
@@ -1870,9 +1888,7 @@ function loadSettings(){
   renderEmojiPicker('new-cat-emoji-picker','new-cat-emoji');
   const ks=document.getElementById('st-key-ok');
   if(getKey()){ks.style.display='block';ks.textContent='✓ API key saved.';}else ks.style.display='none';
-  // hide password card for viewers
-  const pwCard=document.getElementById('pw-settings-card');
-  if(pwCard) pwCard.style.display=isEditor()?'block':'none';
+  if(!isEditor()) document.querySelectorAll('#page-settings input:not(#st-key),#page-settings select').forEach(el=>{ if(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date') el.disabled=true; else el.readOnly=true; });
 }
 function saveSettings(){
   settings.p1=document.getElementById('st-p1').value.trim();
@@ -1965,6 +1981,16 @@ function logOut(){
 
 // ── TOAST ─────────────────────────────────────────────────────────────────────
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+
+// ── VIEW-ONLY GUARDS (UI courtesy; Firestore rules are the real enforcement) ──
+['confirmMarkPaid','confirmMoveCategory','saveNewCategory','deleteVendor','saveVendor','toggleTask','deleteTask','setTaskDue',
+ 'setTaskStatus','saveTask','resetChecklist','generateChecklist','saveExtractedVendor','quickSaveExtracted','saveAllExtracted',
+ 'importCSV','saveSettings','addCustomCategory','removeCustomCategoryAt','importData','finishOnboard','openMarkPaid',
+ 'openAddTaskModal','openCategoryModal','openMoveCategory','openExtractEditor','startDragTask','dropTask','addPaymentToForm',
+ 'removePayment','runExtract'].forEach(n=>{
+  const f=window[n]; if(typeof f!=='function') return;
+  window[n]=function(){ if(!isEditor()){ toast('View only — ask an editor to make changes'); return; } return f.apply(this,arguments); };
+});
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
 auth.onAuthStateChanged(async user=>{
