@@ -179,6 +179,7 @@ nav h1{font-size:16px;font-weight:700;color:#8b5e52;padding:14px 0;margin-right:
 .toast.show{opacity:1;}
 </style>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-compat.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-auth-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-firestore-compat.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.9.0/mammoth.browser.min.js"></script>
   <script>
@@ -192,64 +193,58 @@ nav h1{font-size:16px;font-weight:700;color:#8b5e52;padding:14px 0;margin-right:
   };
   firebase.initializeApp(firebaseConfig);
   var db = firebase.firestore();
+  var auth = firebase.auth();
   </script>
 </head>
 <body>
 
-<!-- WEDDING SELECTOR SCREEN -->
-<div id="wedding-screen" style="position:fixed;inset:0;background:#fdf8f5;z-index:310;display:flex;align-items:center;justify-content:center;">
-  <div style="background:#fff;border:1px solid #ede6de;border-radius:16px;padding:40px 36px;width:92%;max-width:420px;text-align:center;">
+<!-- AUTH SCREEN -->
+<div id="auth-screen" style="position:fixed;inset:0;background:#fdf8f5;z-index:320;display:flex;align-items:center;justify-content:center;">
+  <div style="background:#fff;border:1px solid #ede6de;border-radius:16px;padding:40px 36px;width:92%;max-width:400px;text-align:center;">
     <div style="font-size:32px;margin-bottom:8px;">💍</div>
     <h1 style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:6px;">Wedding Planner</h1>
-    <p style="font-size:13px;color:#888;margin-bottom:28px;">Create a new wedding or open an existing one</p>
+    <p style="font-size:13px;color:#888;margin-bottom:22px;">Sign in or create an account</p>
+    <input type="email" id="auth-email" placeholder="Email" autocomplete="email" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
+    <input type="password" id="auth-pw" placeholder="Password (min 8 characters)" autocomplete="current-password" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
+    <div id="auth-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;text-align:left;"></div>
+    <div id="auth-ok" style="font-size:12px;color:#2d7a4f;margin-bottom:8px;display:none;text-align:left;"></div>
+    <button id="auth-signin-btn" style="width:100%;padding:10px;background:#8b5e52;color:#fff;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;margin-bottom:8px;">Sign in</button>
+    <button id="auth-signup-btn" style="width:100%;padding:10px;background:#f0ebe6;color:#555;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;">Create account</button>
+    <button id="auth-reset-btn" style="width:100%;padding:9px;background:none;border:none;color:#aaa;font-size:12px;cursor:pointer;margin-top:6px;">Forgot password?</button>
+  </div>
+</div>
 
-    <!-- Create new -->
-    <div style="border:1px solid #ede6de;border-radius:10px;padding:18px;margin-bottom:14px;text-align:left;">
+<!-- WEDDING SELECTOR SCREEN -->
+<div id="wedding-screen" style="position:fixed;inset:0;background:#fdf8f5;z-index:310;display:none;align-items:center;justify-content:center;overflow:auto;">
+  <div style="background:#fff;border:1px solid #ede6de;border-radius:16px;padding:32px 30px;width:92%;max-width:440px;text-align:center;margin:20px 0;">
+    <div style="font-size:32px;margin-bottom:8px;">💍</div>
+    <h1 style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:4px;">Your weddings</h1>
+    <p style="font-size:12px;color:#aaa;margin-bottom:18px;"><span id="ws-email"></span> · <a href="#" id="ws-signout" style="color:#aaa;">Sign out</a></p>
+
+    <div id="my-weddings" style="text-align:left;margin-bottom:14px;"></div>
+
+    <div style="border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
       <div style="font-size:13px;font-weight:700;margin-bottom:10px;">✨ Create a new wedding</div>
-      <input type="text" id="new-wedding-name" placeholder="e.g. sarah-james-2026"
-        style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
-      <div style="font-size:11px;color:#aaa;margin-bottom:10px;">This becomes your unique wedding code. Lowercase, no spaces (use dashes). Share it with your partner and planner.</div>
-      <div class="fr" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-        <div>
-          <div style="font-size:11px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;">Editor password</div>
-          <input type="password" id="new-editor-pw" placeholder="For you + planner"
-            style="width:100%;padding:8px 10px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;outline:none;">
-        </div>
-        <div>
-          <div style="font-size:11px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;">Viewer password</div>
-          <input type="password" id="new-viewer-pw" placeholder="For your partner"
-            style="width:100%;padding:8px 10px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;outline:none;">
-        </div>
-      </div>
+      <input type="text" id="new-wedding-name" placeholder="e.g. Sarah &amp; James" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
       <div id="new-wedding-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
       <button id="create-wedding-btn" style="width:100%;padding:10px;background:#8b5e52;color:#fff;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;">Create wedding</button>
     </div>
 
-    <!-- Open existing -->
-    <div style="border:1px solid #ede6de;border-radius:10px;padding:18px;text-align:left;">
-      <div style="font-size:13px;font-weight:700;margin-bottom:10px;">🔑 Open an existing wedding</div>
-      <input type="text" id="open-wedding-code" placeholder="Wedding code e.g. sarah-james-2026"
-        style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
-      <div id="open-wedding-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
-      <button id="open-wedding-btn" style="width:100%;padding:10px;background:#f0ebe6;color:#555;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;">Continue →</button>
+    <div style="border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px;">🔑 Join with an invite code</div>
+      <input type="text" id="join-code" placeholder="Paste invite code or link" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
+      <div id="join-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
+      <button id="join-btn" style="width:100%;padding:10px;background:#f0ebe6;color:#555;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;">Join</button>
     </div>
-  </div>
-</div>
 
-<!-- LOGIN SCREEN (shown after wedding code is selected) -->
-<div id="login-screen" style="position:fixed;inset:0;background:#fdf8f5;z-index:300;display:none;align-items:center;justify-content:center;">
-  <div style="background:#fff;border:1px solid #ede6de;border-radius:16px;padding:40px 36px;width:92%;max-width:400px;text-align:center;">
-    <div style="font-size:32px;margin-bottom:8px;">💍</div>
-    <h1 id="login-title" style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:4px;">Wedding Planner</h1>
-    <p id="login-code-label" style="font-size:12px;color:#aaa;margin-bottom:20px;"></p>
-    <div style="margin-bottom:14px;">
-      <input type="password" id="login-pw-input" placeholder="Password"
-        style="width:100%;padding:10px 14px;border:1px solid #d8cfc6;border-radius:8px;font-size:14px;outline:none;text-align:center;letter-spacing:2px;">
-    </div>
-    <div id="login-err" style="font-size:12px;color:#c0392b;margin-bottom:12px;display:none;">Incorrect password — try again.</div>
-    <button id="login-btn" style="width:100%;padding:11px;background:#8b5e52;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">Enter</button>
-    <button onclick="showWeddingScreen()" style="width:100%;padding:9px;background:none;border:none;color:#aaa;font-size:12px;cursor:pointer;margin-top:8px;">← Different wedding code</button>
-    <p style="font-size:11px;color:#ccc;margin-top:12px;">Syncs in real time across all devices</p>
+    <details style="border:1px solid #ede6de;border-radius:10px;padding:12px 16px;text-align:left;">
+      <summary style="font-size:12px;font-weight:700;cursor:pointer;color:#777;">Have a wedding from before accounts existed?</summary>
+      <div style="font-size:11px;color:#aaa;margin:10px 0;">Enter its old wedding code and editor (or viewer) password to link it to your account. Do this once &mdash; after an editor links it, the old passwords are deleted.</div>
+      <input type="text" id="legacy-code" placeholder="Old wedding code e.g. sarah-james-2026" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
+      <input type="password" id="legacy-pw" placeholder="Old password" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
+      <div id="legacy-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
+      <button id="legacy-btn" style="width:100%;padding:10px;background:#f0ebe6;color:#555;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;">Link wedding</button>
+    </details>
   </div>
 </div>
 
@@ -416,17 +411,20 @@ nav h1{font-size:16px;font-weight:700;color:#8b5e52;padding:14px 0;margin-right:
       <div style="display:flex;gap:8px;"><input type="password" id="st-key" placeholder="sk-ant-..." style="flex:1;padding:8px 11px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;"><button class="btn bp" onclick="saveKey()">Save</button></div>
       <div id="st-key-ok" style="font-size:12px;margin-top:6px;color:#2d7a4f;display:none;"></div>
     </div>
-    <div class="scard" id="pw-settings-card">
-      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Passwords</div>
-      <div style="font-size:12px;color:#888;margin-bottom:12px;">Change the passwords others use to access this planner. Share the viewer password with your partner, editor password with your planner.</div>
-      <div class="fr">
-        <div class="fg"><label>Editor password</label><input type="password" id="st-editor-pw" placeholder="New editor password"></div>
-        <div class="fg"><label>Viewer password</label><input type="password" id="st-viewer-pw" placeholder="New viewer password"></div>
+    <div class="scard" id="share-card">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Sharing &amp; access</div>
+      <div style="font-size:12px;color:#888;margin-bottom:12px;">Invite your partner or planner. Invite links work for any signed-in account until you revoke them. Viewers can see everything but can't change anything.</div>
+      <div style="font-size:11px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;">People with access</div>
+      <div id="members-list" style="margin-bottom:12px;font-size:13px;"></div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn bp" style="font-size:12px;padding:7px 14px;" onclick="createInvite('editor')">+ Editor invite</button>
+        <button class="btn bs" style="font-size:12px;padding:7px 14px;" onclick="createInvite('viewer')">+ Viewer invite</button>
       </div>
-      <button class="btn bp" style="font-size:12px;padding:7px 14px;" onclick="savePasswords()">Update passwords</button>
-      <div id="pw-save-ok" style="font-size:12px;margin-top:6px;color:#2d7a4f;display:none;">✓ Passwords updated.</div>
+      <div id="invite-out" style="font-size:12px;word-break:break-all;margin-bottom:10px;display:none;"></div>
+      <div style="font-size:11px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;">Active invites</div>
+      <div id="invites-list" style="font-size:12px;"></div>
     </div>
-    <div style="display:flex;gap:10px;"><button class="btn bp" onclick="saveSettings()">Save settings</button><button class="btn bs" onclick="logOut()">Log out</button><button class="btn bd" onclick="clearAll()">Clear session</button></div>
+    <div style="display:flex;gap:10px;"><button class="btn bp" onclick="saveSettings()">Save settings</button><button class="btn bs" onclick="switchWedding()">Switch wedding</button><button class="btn bs" onclick="logOut()">Sign out</button><button class="btn bd" onclick="clearAll()">Clear session</button></div>
   </div>
 </div>
 
@@ -618,127 +616,213 @@ const CAT_EMOJIS=['🏷','💒','🏛','🍽','📷','🎥','💐','🎵','🎸'
 // ── FIREBASE CONFIG ───────────────────────────────────────────────────────────
 
 // ── SESSION ────────────────────────────────────────────────────────────────
-let userRole = null;   // 'editor' | 'viewer'
-let weddingCode = null; // e.g. 'sarah-james-2026'
+let userRole = null;   // 'editor' | 'viewer' (read from Firestore membership; enforced by security rules)
+let weddingCode = null; // wedding doc id
+let currentUser = null;
 
 function isEditor(){ return userRole === 'editor'; }
 function wRef(doc){ return db.collection('weddings').doc(weddingCode).collection('data').doc(doc); }
 function wCfg(){ return db.collection('weddings').doc(weddingCode); }
+function memberRef(wid,uid){ return db.collection('weddings').doc(wid).collection('members').doc(uid); }
+function myWeddingRef(wid){ return db.collection('users').doc(currentUser.uid).collection('weddings').doc(wid); }
+function $(id){ return document.getElementById(id); }
+function showErr(id,msg){ const e=$(id); e.textContent=msg; e.style.display=msg?'block':'none'; }
+function slugify(s){ return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
+function randomToken(){ const a=new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(16).padStart(2,'0')).join(''); }
 
-// ── WEDDING SELECTOR ───────────────────────────────────────────────────────
-function slugify(s){
-  return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+// ── AUTH ───────────────────────────────────────────────────────────────────
+function authMsg(e){
+  const m={ 'auth/invalid-email':'That email address looks invalid.', 'auth/user-not-found':'Incorrect email or password.',
+    'auth/wrong-password':'Incorrect email or password.', 'auth/invalid-credential':'Incorrect email or password.',
+    'auth/email-already-in-use':'An account with that email already exists — try signing in.',
+    'auth/weak-password':'Password must be at least 8 characters.', 'auth/too-many-requests':'Too many attempts — wait a few minutes and try again.',
+    'auth/network-request-failed':'Network error — check your connection.' };
+  return m[e.code]||('Error: '+e.message);
+}
+async function signIn(){
+  showErr('auth-err',''); $('auth-ok').style.display='none';
+  const email=$('auth-email').value.trim(), pw=$('auth-pw').value;
+  if(!email||!pw){ showErr('auth-err','Enter your email and password.'); return; }
+  try{ await auth.signInWithEmailAndPassword(email,pw); }catch(e){ showErr('auth-err',authMsg(e)); }
+}
+async function signUp(){
+  showErr('auth-err',''); $('auth-ok').style.display='none';
+  const email=$('auth-email').value.trim(), pw=$('auth-pw').value;
+  if(!email||!pw){ showErr('auth-err','Enter an email and a password.'); return; }
+  if(pw.length<8){ showErr('auth-err','Password must be at least 8 characters.'); return; }
+  try{ await auth.createUserWithEmailAndPassword(email,pw); }catch(e){ showErr('auth-err',authMsg(e)); }
+}
+async function resetPassword(){
+  showErr('auth-err',''); $('auth-ok').style.display='none';
+  const email=$('auth-email').value.trim();
+  if(!email){ showErr('auth-err','Enter your email above first.'); return; }
+  try{ await auth.sendPasswordResetEmail(email); }catch(e){ if(e.code!=='auth/user-not-found'){ showErr('auth-err',authMsg(e)); return; } }
+  $('auth-ok').textContent='If that account exists, a reset link is on its way.'; $('auth-ok').style.display='block';
 }
 
-function showWeddingScreen(){
-  document.getElementById('login-screen').style.display='none';
-  document.getElementById('wedding-screen').style.display='flex';
-  localStorage.removeItem('wp-code');
-  localStorage.removeItem('wp-role');
-}
+function showAuthScreen(){ $('wedding-screen').style.display='none'; $('auth-screen').style.display='flex'; }
 
-async function createWedding(){
-  const raw = document.getElementById('new-wedding-name').value.trim();
-  const ep  = document.getElementById('new-editor-pw').value.trim();
-  const vp  = document.getElementById('new-viewer-pw').value.trim();
-  const errEl = document.getElementById('new-wedding-err');
-  errEl.style.display='none';
-
-  const code = slugify(raw);
-  if(!code){ errEl.textContent='Enter a wedding name.'; errEl.style.display='block'; return; }
-  if(!ep||!vp){ errEl.textContent='Enter both passwords.'; errEl.style.display='block'; return; }
-  if(ep===vp){ errEl.textContent='Editor and viewer passwords must be different.'; errEl.style.display='block'; return; }
-
-  const btn = document.getElementById('create-wedding-btn');
-  btn.textContent='Creating...'; btn.disabled=true;
-
-  try {
-    // check if code already taken
-    const existing = await db.collection('weddings').doc(code).get();
-    if(existing.exists){ errEl.textContent='That code is already taken — try a different name.'; errEl.style.display='block'; btn.textContent='Create wedding'; btn.disabled=false; return; }
-
-    // create wedding config
-    await db.collection('weddings').doc(code).set({ editorPw: ep, viewerPw: vp, created: new Date().toISOString() });
-
-    // proceed as editor
-    weddingCode = code;
-    userRole = 'editor';
-    localStorage.setItem('wp-code', code);
-    localStorage.setItem('wp-role', 'editor');
-    document.getElementById('wedding-screen').style.display='none';
-    applyRoleUI();
-    await loadFromFirestore();
-    setupRealtimeListeners();
-    updateTitle();
-    renderBudget(); renderChecklist(); renderContacts();
-    document.getElementById('onboard').style.display='flex'; obGo(0);
-  } catch(e) {
-    errEl.textContent='Error: '+e.message; errEl.style.display='block';
-    btn.textContent='Create wedding'; btn.disabled=false;
-  }
-}
-
-async function openWedding(){
-  const raw = document.getElementById('open-wedding-code').value.trim();
-  const errEl = document.getElementById('open-wedding-err');
-  errEl.style.display='none';
-  const code = slugify(raw);
-  if(!code){ errEl.textContent='Enter a wedding code.'; errEl.style.display='block'; return; }
-
-  const btn = document.getElementById('open-wedding-btn');
-  btn.textContent='Checking...'; btn.disabled=true;
-
-  try {
-    const doc = await db.collection('weddings').doc(code).get();
-    if(!doc.exists){ errEl.textContent='Wedding not found — check the code and try again.'; errEl.style.display='block'; btn.textContent='Continue →'; btn.disabled=false; return; }
-
-    // code exists — show password screen
-    weddingCode = code;
-    localStorage.setItem('wp-code', code);
-    document.getElementById('wedding-screen').style.display='none';
-    document.getElementById('login-code-label').textContent = code;
-    document.getElementById('login-screen').style.display='flex';
-    setTimeout(()=>document.getElementById('login-pw-input').focus(), 100);
-  } catch(e) {
-    errEl.textContent='Error: '+e.message; errEl.style.display='block';
-  }
-  btn.textContent='Continue →'; btn.disabled=false;
-}
-
-async function doLogin(){
-  const pw = document.getElementById('login-pw-input').value.trim();
-  if (!pw) return;
-  document.getElementById('login-err').style.display = 'none';
-
-  try {
-    const cfgDoc = await db.collection('weddings').doc(weddingCode).get();
-    if (!cfgDoc.exists) { alert('Wedding not found.'); showWeddingScreen(); return; }
-    const editorPw = cfgDoc.data().editorPw;
-    const viewerPw = cfgDoc.data().viewerPw;
-
-    if (pw === editorPw) { userRole = 'editor'; }
-    else if (pw === viewerPw) { userRole = 'viewer'; }
-    else {
-      document.getElementById('login-err').style.display = 'block';
-      document.getElementById('login-pw-input').value = '';
-      return;
+async function showWeddingScreen(){
+  $('auth-screen').style.display='none';
+  $('wedding-screen').style.display='flex';
+  $('ws-email').textContent=currentUser.email||'';
+  const box=$('my-weddings'); box.innerHTML='';
+  try{
+    const snap=await db.collection('users').doc(currentUser.uid).collection('weddings').get();
+    if(!snap.empty){
+      const h=document.createElement('div'); h.style.cssText='font-size:11px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;'; h.textContent='Open a wedding'; box.appendChild(h);
+      snap.forEach(d=>{
+        const w=d.data(); const b=document.createElement('button');
+        b.style.cssText='display:flex;justify-content:space-between;width:100%;padding:10px 12px;margin-bottom:6px;background:#fdf8f5;border:1px solid #ede6de;border-radius:7px;font-size:13px;cursor:pointer;text-align:left;';
+        b.innerHTML='<span>'+esc(w.name||d.id)+'</span><span style="color:#aaa;font-size:11px;">'+esc(w.role||'')+'</span>';
+        b.onclick=()=>enterWedding(d.id);
+        box.appendChild(b);
+      });
     }
-  } catch(e) { alert('Login error: '+e.message); return; }
+  }catch(e){ console.error(e); }
+}
 
-  localStorage.setItem('wp-role', userRole);
-  document.getElementById('login-screen').style.display = 'none';
+function switchWedding(){ localStorage.removeItem('wp-code'); location.reload(); }
+
+async function enterWedding(wid){
+  let m;
+  try{ m=await memberRef(wid,currentUser.uid).get(); }catch(e){ m=null; }
+  if(!m||!m.exists){
+    try{ await myWeddingRef(wid).delete(); }catch(e){}
+    localStorage.removeItem('wp-code'); await showWeddingScreen();
+    toast('You no longer have access to that wedding');
+    return false;
+  }
+  weddingCode=wid; userRole=m.data().role;
+  localStorage.setItem('wp-code',wid);
+  $('wedding-screen').style.display='none'; $('auth-screen').style.display='none';
   applyRoleUI();
   await loadFromFirestore();
   setupRealtimeListeners();
   updateTitle();
   renderBudget(); renderChecklist(); renderContacts();
-  if (!localStorage.getItem('wp-onboarded')) {
-    document.getElementById('onboard').style.display = 'flex'; obGo(0);
+  if(isEditor()){ renderSharing(); }
+  if(isEditor() && !localStorage.getItem('wp-onboarded-'+wid) && !settings.p1 && !settings.p2 && !vendors.length){
+    $('onboard').style.display='flex'; obGo(0);
   }
+  return true;
+}
+
+async function createWedding(){
+  const name=$('new-wedding-name').value.trim();
+  showErr('new-wedding-err','');
+  if(!name){ showErr('new-wedding-err','Enter a name for your wedding.'); return; }
+  if(name.length>100){ showErr('new-wedding-err','Name is too long.'); return; }
+  const btn=$('create-wedding-btn'); btn.textContent='Creating...'; btn.disabled=true;
+  try{
+    const wid=db.collection('weddings').doc().id;
+    const ts=firebase.firestore.FieldValue.serverTimestamp();
+    await db.collection('weddings').doc(wid).set({name, ownerUid:currentUser.uid, created:ts});
+    await memberRef(wid,currentUser.uid).set({uid:currentUser.uid, role:'editor', email:currentUser.email||'', joined:ts});
+    await myWeddingRef(wid).set({name, role:'editor'});
+    await enterWedding(wid);
+  }catch(e){ showErr('new-wedding-err','Error: '+e.message); }
+  btn.textContent='Create wedding'; btn.disabled=false;
+}
+
+function parseInviteCode(raw){
+  let c=raw.trim();
+  const i=c.indexOf('#join='); if(i>=0) c=c.slice(i+6);
+  const parts=c.split('.');
+  if(parts.length!==2||!/^[A-Za-z0-9]+$/.test(parts[0])||!/^[a-f0-9]{32}$/.test(parts[1])) return null;
+  return {wid:parts[0], token:parts[1]};
+}
+
+async function joinWithCode(raw){
+  showErr('join-err','');
+  const inv=parseInviteCode(raw||'');
+  if(!inv){ showErr('join-err','That invite code doesn\'t look right.'); return; }
+  const btn=$('join-btn'); btn.textContent='Joining...'; btn.disabled=true;
+  try{
+    const existing=await memberRef(inv.wid,currentUser.uid).get().catch(()=>null);
+    if(existing&&existing.exists){ await enterWedding(inv.wid); return; }
+    const invDoc=await db.collection('weddings').doc(inv.wid).collection('invites').doc(inv.token).get();
+    if(!invDoc.exists){ showErr('join-err','This invite is invalid or has been revoked.'); return; }
+    const role=invDoc.data().role;
+    await memberRef(inv.wid,currentUser.uid).set({uid:currentUser.uid, role, email:currentUser.email||'', inviteToken:inv.token, joined:firebase.firestore.FieldValue.serverTimestamp()});
+    const w=await db.collection('weddings').doc(inv.wid).get();
+    await myWeddingRef(inv.wid).set({name:(w.data()||{}).name||'Wedding', role});
+    await enterWedding(inv.wid);
+  }catch(e){ showErr('join-err', e.code==='permission-denied'?'This invite is invalid or has been revoked.':'Error: '+e.message); }
+  finally{ btn.textContent='Join'; btn.disabled=false; }
+}
+
+async function claimLegacy(){
+  showErr('legacy-err','');
+  const wid=slugify($('legacy-code').value), pw=$('legacy-pw').value.trim();
+  if(!wid||!pw){ showErr('legacy-err','Enter the old wedding code and password.'); return; }
+  const btn=$('legacy-btn'); btn.textContent='Linking...'; btn.disabled=true;
+  const ts=firebase.firestore.FieldValue.serverTimestamp();
+  let role=null;
+  try{
+    for(const r of ['editor','viewer']){
+      try{
+        await memberRef(wid,currentUser.uid).set({uid:currentUser.uid, role:r, email:currentUser.email||'', claimPw:pw, joined:ts});
+        role=r; break;
+      }catch(e){ if(e.code!=='permission-denied') throw e; }
+    }
+    if(!role){ showErr('legacy-err','Wedding code or password not recognised (or it was already linked by an editor).'); return; }
+    await memberRef(wid,currentUser.uid).update({claimPw:firebase.firestore.FieldValue.delete()});
+    let name=wid;
+    if(role==='editor'){
+      await db.collection('weddings').doc(wid).update({
+        ownerUid:currentUser.uid, name:wid,
+        editorPw:firebase.firestore.FieldValue.delete(), viewerPw:firebase.firestore.FieldValue.delete()
+      });
+    }
+    await myWeddingRef(wid).set({name, role});
+    await enterWedding(wid);
+  }catch(e){ showErr('legacy-err','Error: '+e.message); }
+  finally{ btn.textContent='Link wedding'; btn.disabled=false; }
+}
+
+// ── SHARING (editors only) ─────────────────────────────────────────────────
+function inviteLink(token){ return location.origin+location.pathname+'#join='+weddingCode+'.'+token; }
+
+async function createInvite(role){
+  if(!isEditor()) return;
+  try{
+    const token=randomToken();
+    await wCfg().collection('invites').doc(token).set({role, createdBy:currentUser.uid, created:firebase.firestore.FieldValue.serverTimestamp()});
+    const out=$('invite-out');
+    out.innerHTML='New '+esc(role)+' invite (copy and send it now):<br><code style="user-select:all;">'+esc(inviteLink(token))+'</code>';
+    out.style.display='block';
+    renderSharing();
+  }catch(e){ alert('Could not create invite: '+e.message); }
+}
+async function revokeInvite(token){
+  if(!isEditor()||!confirm('Revoke this invite? People who already joined keep their access.')) return;
+  try{ await wCfg().collection('invites').doc(token).delete(); renderSharing(); }catch(e){ alert('Failed: '+e.message); }
+}
+async function removeMember(uid){
+  if(!isEditor()||!confirm('Remove this person\'s access?')) return;
+  try{ await memberRef(weddingCode,uid).delete(); renderSharing(); }catch(e){ alert('Failed: '+e.message); }
+}
+async function renderSharing(){
+  if(!isEditor()) return;
+  try{
+    const [ms,is,w]=await Promise.all([wCfg().collection('members').get(), wCfg().collection('invites').get(), wCfg().get()]);
+    const owner=(w.data()||{}).ownerUid;
+    $('members-list').innerHTML=ms.docs.map(d=>{
+      const m=d.data(), me=d.id===currentUser.uid, own=d.id===owner;
+      const rm=(!me&&!own)?' <a href="#" style="color:#c0392b;font-size:11px;" onclick="removeMember(\''+esc(d.id)+'\');return false;">Remove</a>':'';
+      return '<div style="padding:4px 0;">'+esc(m.email||d.id)+' <span style="color:#aaa;font-size:11px;">'+esc(m.role)+(own?' · owner':'')+(me?' · you':'')+'</span>'+rm+'</div>';
+    }).join('')||'<div style="color:#aaa;">Just you.</div>';
+    $('invites-list').innerHTML=is.docs.map(d=>{
+      const i=d.data();
+      return '<div style="padding:3px 0;">'+esc(i.role)+' invite · …'+esc(d.id.slice(-6))+' <a href="#" style="color:#c0392b;font-size:11px;" onclick="revokeInvite(\''+esc(d.id)+'\');return false;">Revoke</a></div>';
+    }).join('')||'<div style="color:#aaa;">No active invites.</div>';
+  }catch(e){ console.error(e); }
 }
 
 function applyRoleUI(){
   if (!isEditor()) {
+    $('share-card').style.display='none';
     document.querySelectorAll(
       '.bp, .bd, .add-pay-form, [onclick*="openVendorModal"], [onclick*="openExtractEditor"], [onclick*="deleteVendor"], [onclick*="saveVendor"], [onclick*="openAddTaskModal"], [onclick*="resetChecklist"], [onclick*="openCategoryModal"]'
     ).forEach(el => el.style.display='none');
@@ -1826,7 +1910,7 @@ function renderCustomCatList(){
   if(!customCats.length){el.innerHTML='<div style="font-size:12px;color:#bbb;">No custom categories yet.</div>';return;}
   el.innerHTML=customCats.map((c,i)=>{const o=catObj(c);return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px;border-bottom:1px solid #f5f0ec;"><span>${o.emoji} ${esc(o.name)}</span><button onclick="removeCustomCategoryAt(${i})" class="bsm bd" style="padding:2px 8px;">Remove</button></div>`;}).join('');
 }
-function clearAll(){if(!confirm('Clear ALL data? This cannot be undone.'))return;localStorage.removeItem('wp-role');localStorage.removeItem('wp-onboarded');localStorage.removeItem('wp-apikey');location.reload();}
+function clearAll(){if(!confirm('Clear this device\'s saved session and API key? Your wedding data stays safe in your account.'))return;localStorage.removeItem('wp-code');localStorage.removeItem('wp-apikey');auth.signOut().then(()=>location.reload());}
 function updateTitle(){const names=[settings.p1,settings.p2].filter(Boolean).join(' & ');document.getElementById('nav-title').textContent='💍 '+(names||'Wedding Planner');document.getElementById('nav-title').title=weddingCode?'Code: '+weddingCode:'';}
 
 // ── BACKUP ────────────────────────────────────────────────────────────────────
@@ -1869,67 +1953,48 @@ async function finishOnboard(){
   settings.currency=document.getElementById('ob-currency').value;
   const k=document.getElementById('ob-key').value.trim();
   if(k.startsWith('sk-ant-'))localStorage.setItem('wp-apikey',k);
-  await persist();localStorage.setItem('wp-onboarded','1');
+  await persist();localStorage.setItem('wp-onboarded-'+weddingCode,'1');
   document.getElementById('onboard').style.display='none';
   updateTitle();renderBudget();renderChecklist();renderContacts();
 }
 
-// ── PASSWORDS ────────────────────────────────────────────────────────────────
-async function savePasswords(){
-  if(!isEditor()){alert('Only editors can change passwords.');return;}
-  const ep=document.getElementById('st-editor-pw').value.trim();
-  const vp=document.getElementById('st-viewer-pw').value.trim();
-  if(!ep||!vp){alert('Enter both passwords.');return;}
-  if(ep===vp){alert('Editor and viewer passwords must be different.');return;}
-  try{
-    await wCfg().update({editorPw:ep,viewerPw:vp});
-    document.getElementById('st-editor-pw').value='';
-    document.getElementById('st-viewer-pw').value='';
-    document.getElementById('pw-save-ok').style.display='block';
-    setTimeout(()=>document.getElementById('pw-save-ok').style.display='none',3000);
-    toast('Passwords updated!');
-  }catch(e){alert('Failed to save passwords: '+e.message);}
-}
-
 function logOut(){
-  localStorage.removeItem('wp-role');
   localStorage.removeItem('wp-code');
-  localStorage.removeItem('wp-onboarded');
-  location.reload();
+  auth.signOut().then(()=>location.reload());
 }
 
 // ── TOAST ─────────────────────────────────────────────────────────────────────
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
-(function(){
-  const savedCode = localStorage.getItem('wp-code');
-  const savedRole = localStorage.getItem('wp-role');
-  if (savedCode && savedRole) {
-    // resume saved session
-    weddingCode = savedCode;
-    userRole = savedRole;
-    document.getElementById('wedding-screen').style.display = 'none';
-    document.getElementById('login-screen').style.display = 'none';
-    applyRoleUI();
-    loadFromFirestore().then(()=>{
-      setupRealtimeListeners();
-      updateTitle(); renderBudget(); renderChecklist(); renderContacts();
-      if (!localStorage.getItem('wp-onboarded')) {
-        document.getElementById('onboard').style.display='flex'; obGo(0);
-      }
-    });
+auth.onAuthStateChanged(async user=>{
+  currentUser=user;
+  if(!user){ showAuthScreen(); return; }
+  $('auth-pw').value='';
+  const m=location.hash.match(/join=([^&]+)/);
+  if(m){
+    history.replaceState(null,'',location.pathname+location.search);
+    await showWeddingScreen();
+    $('join-code').value=decodeURIComponent(m[1]);
+    await joinWithCode(m[1]);
+    return;
   }
-  // else: wedding selector screen shows by default
-})();
+  const saved=localStorage.getItem('wp-code');
+  if(saved && await enterWedding(saved)) return;
+  await showWeddingScreen();
+});
 
 // ── BIND UI EVENTS ────────────────────────────────────────────────────────────
-document.getElementById('create-wedding-btn').addEventListener('click', createWedding);
-document.getElementById('open-wedding-btn').addEventListener('click', openWedding);
-document.getElementById('login-btn').addEventListener('click', doLogin);
-document.getElementById('new-wedding-name').addEventListener('keydown', function(e){ if(e.key==='Enter') createWedding(); });
-document.getElementById('open-wedding-code').addEventListener('keydown', function(e){ if(e.key==='Enter') openWedding(); });
-document.getElementById('login-pw-input').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+$('auth-signin-btn').addEventListener('click', signIn);
+$('auth-signup-btn').addEventListener('click', signUp);
+$('auth-reset-btn').addEventListener('click', resetPassword);
+$('auth-pw').addEventListener('keydown', e=>{ if(e.key==='Enter') signIn(); });
+$('ws-signout').addEventListener('click', e=>{ e.preventDefault(); logOut(); });
+$('create-wedding-btn').addEventListener('click', createWedding);
+$('new-wedding-name').addEventListener('keydown', e=>{ if(e.key==='Enter') createWedding(); });
+$('join-btn').addEventListener('click', ()=>joinWithCode($('join-code').value));
+$('join-code').addEventListener('keydown', e=>{ if(e.key==='Enter') joinWithCode($('join-code').value); });
+$('legacy-btn').addEventListener('click', claimLegacy);
 </script>
 
 </body>
