@@ -327,7 +327,7 @@ body.viewer .kb-card{cursor:default;}
     <div style="font-size:12px;color:#888;margin-bottom:10px;">Describe your wedding — Claude builds a tailored timeline based on your actual date.</div>
     <textarea id="cl-prompt" rows="3" placeholder="e.g. Destination wedding in Tuscany, Sept 14 2026, ~80 guests. Already booked venue and photographer." style="width:100%;padding:9px 11px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;font-family:inherit;resize:vertical;"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
-      <button class="btn bp" id="cl-btn" onclick="generateChecklist()">✦ Generate</button>
+      <button class="btn bp" id="cl-btn" onclick="generateChecklist()">✦ Generate</button> <span class="ai-quota" style="font-size:12px;color:#888;margin-left:8px;"></span>
       <span id="cl-loading" style="font-size:12px;color:#aaa;display:none;">Thinking...</span>
     </div>
   </div>
@@ -368,7 +368,7 @@ body.viewer .kb-card{cursor:default;}
       <div id="ai-file-list" style="margin-top:8px;"></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <button class="btn bp" id="ai-btn" onclick="runExtract()">✦ Extract</button>
+      <button class="btn bp" id="ai-btn" onclick="runExtract()">✦ Extract</button> <span class="ai-quota" style="font-size:12px;color:#888;margin-left:8px;"></span>
       <span id="ai-loading" style="font-size:12px;color:#aaa;display:none;">Extracting...</span>
       <button class="btn bs" id="ai-clear-btn" onclick="clearAllFiles()" style="display:none;font-size:12px;">✕ Clear files</button>
     </div>
@@ -1829,11 +1829,15 @@ function aiToVendor(d,contractPDF){
 }
 
 // ── CLAUDE ────────────────────────────────────────────────────────────────────
+function aiDateContext(){
+  const today=new Date().toISOString().slice(0,10);
+  return `Today's date is ${today}.`+(settings.date?` The wedding date is ${settings.date}.`:'')+' When a date has no year, infer the next upcoming occurrence on or before the wedding date, never a past date. Output dates as YYYY-MM-DD.';
+}
 async function callClaude(system,user,maxTokens){
   if(!isEditor()||!weddingCode) throw new Error('Only editors can use AI features.');
   try{
-    const r=await callClaudeFn({weddingId:weddingCode,system,user,maxTokens});
-    if(typeof r.data.remaining==='number') toast(r.data.remaining+' AI runs left this month');
+    const r=await callClaudeFn({weddingId:weddingCode,system:system+'\n\n'+aiDateContext(),user,maxTokens});
+    if(typeof r.data.remaining==='number') document.querySelectorAll('.ai-quota').forEach(el=>{ el.textContent=r.data.remaining+' AI run'+(r.data.remaining===1?'':'s')+' left this month'; });
     return r.data.text;
   }catch(e){
     throw new Error(e.message||'AI request failed');
