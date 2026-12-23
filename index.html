@@ -179,7 +179,7 @@ nav h1{font-size:16px;font-weight:700;color:#8b5e52;padding:14px 0;margin-right:
 .toast.show{opacity:1;}
 
 /* viewer (read-only) mode — applied via body.viewer so it also covers dynamically rendered elements */
-body.viewer .bp, body.viewer .bd, body.viewer .add-pay-form,
+body.viewer .edit-only, body.viewer .bp, body.viewer .bd, body.viewer .add-pay-form,
 body.viewer [onclick*="openVendorModal()"], body.viewer [onclick*="openExtractEditor"], body.viewer [onclick*="deleteVendor"],
 body.viewer [onclick*="saveVendor"], body.viewer [onclick*="openAddTaskModal"], body.viewer [onclick*="resetChecklist"],
 body.viewer [onclick*="openCategoryModal"], body.viewer [onclick*="openMoveCategory"], body.viewer [onclick*="removePayment"],
@@ -293,7 +293,7 @@ body.viewer .kb-card{cursor:default;}
     <h2>By category</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn bs" onclick="exportData()">⬇ Backup</button>
-      <label class="btn bs" style="cursor:pointer;">⬆ Restore<input type="file" accept=".json" onchange="importData(event)" style="display:none;"></label>
+      <label class="btn bs edit-only" style="cursor:pointer;">⬆ Restore<input type="file" accept=".json" onchange="importData(event)" style="display:none;"></label>
       <button class="btn bs" onclick="openCategoryModal()">+ Category</button>
       <button class="btn bp" onclick="openVendorModal()">+ Add vendor</button>
     </div>
@@ -1022,7 +1022,7 @@ function renderBudget(){
         <div style="width:95px;text-align:right;font-weight:600;font-size:13px;color:${bal>0.01?'#c0392b':'#2d7a4f'};">${fmtH(bal)}</div>
         <div style="width:70px;text-align:center;"><span class="badge ${bmap[st]}">${st}</span></div>
         <div style="width:135px;display:flex;gap:3px;justify-content:flex-end;">
-          <button class="bsm bs" onclick="openVendorModal(${ri})">Edit</button>
+          <button class="bsm bs" onclick="openVendorModal(${ri})">${isEditor()?'Edit':'View'}</button>
           <button class="bsm bs" onclick="openMoveCategory(${ri})" title="Move category">⇄</button>
           <button class="bsm bd" onclick="deleteVendor(${ri})">Delete</button>
         </div>
@@ -1226,7 +1226,7 @@ function renderContactsCards(grid){
       ${v.notes?`<div style="font-size:11px;color:#aaa;margin-top:8px;line-height:1.5;border-top:1px solid #f5f0ec;padding-top:8px;">${v.notes}</div>`:''}
       ${v.contractPDF?`<div class="contract-pill" onclick="viewContract(${i})">📄 ${v.contractPDF.name}</div>`:''}
       <div class="cc-actions">
-        <button class="bsm bs" onclick="openVendorModal(${i})">Edit</button>
+        <button class="bsm bs" onclick="openVendorModal(${i})">${isEditor()?'Edit':'View'}</button>
         <button class="bsm bd" onclick="deleteVendor(${i})">Delete</button>
       </div>
     </div>`).join('');
@@ -1242,7 +1242,7 @@ function renderContactsTable(tbl){
       <td style="white-space:nowrap;">${v.phone?`<a href="tel:${esc(v.phone)}" style="color:#1a73e8;">${esc(v.phone)}</a>`:''}</td>
       <td>${v.website?`<a href="${v.website.startsWith('http')?esc(v.website):'https://'+esc(v.website)}" target="_blank" style="color:#1a73e8;">${esc(v.website.replace(/^https?:\/\//,''))}</a>`:''}</td>
       <td style="color:#888;max-width:240px;">${esc(v.notes||'')}</td>
-      <td style="white-space:nowrap;"><button class="bsm bs" onclick="openVendorModal(${i})">Edit</button> <button class="bsm bd" onclick="deleteVendor(${i})">Delete</button></td>
+      <td style="white-space:nowrap;"><button class="bsm bs" onclick="openVendorModal(${i})">${isEditor()?'Edit':'View'}</button> <button class="bsm bd" onclick="deleteVendor(${i})">Delete</button></td>
     </tr>`).join('')+`</tbody></table></div>`;
 }
 function csvCell(s){s=String(s==null?'':s);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
