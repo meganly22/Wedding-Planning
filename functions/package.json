@@ -2,7 +2,7 @@
   "name": "wedding-planner-functions",
   "private": true,
   "main": "index.js",
-  "engines": { "node": "20" },
+  "engines": { "node": "24" },
   "scripts": {
     "test": "node --test"
   },
