@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function memberPath(wid) { return /databases/$(database)/documents/weddings/$(wid)/members/$(request.auth.uid); }
+    function weddingData(wid) { return get(/databases/$(database)/documents/weddings/$(wid)).data; }
+    function isMember(wid) { return signedIn() && exists(memberPath(wid)); }
+    function isEditor(wid) { return isMember(wid) && get(memberPath(wid)).data.role == 'editor'; }
+    function validRole(r) { return r in ['editor', 'viewer']; }
+
+    // Per-user list of weddings (convenience index only; real access is decided by /members).
+    match /users/{uid}/weddings/{wid} {
+      allow read, write: if signedIn() && request.auth.uid == uid
+        && (request.method == 'delete' || (request.resource.data.keys().hasOnly(['name', 'role'])
+            && request.resource.data.name is string && request.resource.data.name.size() <= 100));
+    }
+
+    match /weddings/{wid} {
+      allow read: if isMember(wid);
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'created'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100;
+
+      // Editors may rename. ownerUid can only be set once, on a legacy wedding that has none,
+      // and only to the claiming editor. editorPw/viewerPw may only be removed (legacy cleanup).
+      allow update: if isEditor(wid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'ownerUid', 'editorPw', 'viewerPw'])
+        && !('editorPw' in request.resource.data) && !('viewerPw' in request.resource.data)
+        && (request.resource.data.get('ownerUid', null) == resource.data.get('ownerUid', null)
+            || (!('ownerUid' in resource.data) && request.resource.data.ownerUid == request.auth.uid));
+
+      allow delete: if false;
+
+      match /data/{docId} {
+        allow read: if isMember(wid);
+        allow write: if isEditor(wid);
+      }
+
+      match /members/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isEditor(wid));
+
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'email', 'joined', 'inviteToken', 'claimPw'])
+          && request.resource.data.uid == uid
+          && validRole(request.resource.data.role)
+          && (
+            // 1. the wedding's creator becomes its first editor
+            (request.resource.data.role == 'editor' && weddingData(wid).get('ownerUid', null) == request.auth.uid)
+            // 2. joining via an unrevoked invite link, with the role the invite grants
+            || (request.resource.data.get('inviteToken', '') is string
+                && request.resource.data.get('inviteToken', '') != ''
+                && exists(/databases/$(database)/documents/weddings/$(wid)/invites/$(request.resource.data.inviteToken))
+                && get(/databases/$(database)/documents/weddings/$(wid)/invites/$(request.resource.data.inviteToken)).data.role == request.resource.data.role)
+            // 3. one-time claim of a pre-accounts wedding using its old password (only while it has no owner)
+            || (!('ownerUid' in weddingData(wid))
+                && ((request.resource.data.role == 'editor' && request.resource.data.get('claimPw', null) == weddingData(wid).get('editorPw', null))
+                    || (request.resource.data.role == 'viewer' && request.resource.data.get('claimPw', null) == weddingData(wid).get('viewerPw', null))))
+          );
+
+        // Only allowed change: a user scrubbing their own claimPw after a legacy claim.
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimPw'])
+          && !('claimPw' in request.resource.data);
+
+        // Editors can remove anyone but the owner; members can leave (except the owner).
+        allow delete: if signedIn() && uid != weddingData(wid).get('ownerUid', null)
+          && (isEditor(wid) || request.auth.uid == uid);
+      }
+
+      match /invites/{token} {
+        allow get: if signedIn();          // knowing the 128-bit token is the capability
+        allow list: if isEditor(wid);
+        allow create: if isEditor(wid)
+          && request.resource.data.keys().hasOnly(['role', 'createdBy', 'created'])
+          && validRole(request.resource.data.role)
+          && request.resource.data.createdBy == request.auth.uid
+          && token.matches('^[a-f0-9]{32}$');
+        allow delete: if isEditor(wid);
+      }
+    }
+  }
+}
