@@ -690,8 +690,14 @@ function switchWedding(){ localStorage.removeItem('wp-code'); location.reload();
 
 async function enterWedding(wid){
   let m;
-  try{ m=await memberRef(wid,currentUser.uid).get(); }catch(e){ m=null; }
-  if(!m||!m.exists){
+  try{ m=await memberRef(wid,currentUser.uid).get(); }
+  catch(e){
+    // Only a definitive "no access" removes the saved entry; transient errors (network, etc.) must not.
+    if(e.code==='permission-denied'){ try{ await myWeddingRef(wid).delete(); }catch(_){} localStorage.removeItem('wp-code'); await showWeddingScreen(); toast('You no longer have access to that wedding'); }
+    else { await showWeddingScreen(); toast('Could not open the wedding — check your connection and try again'); }
+    return false;
+  }
+  if(!m.exists){
     try{ await myWeddingRef(wid).delete(); }catch(e){}
     localStorage.removeItem('wp-code'); await showWeddingScreen();
     toast('You no longer have access to that wedding');

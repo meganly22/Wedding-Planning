@@ -11,9 +11,11 @@ service cloud.firestore {
 
     // Per-user list of weddings (convenience index only; real access is decided by /members).
     match /users/{uid}/weddings/{wid} {
-      allow read, write: if signedIn() && request.auth.uid == uid
-        && (request.method == 'delete' || (request.resource.data.keys().hasOnly(['name', 'role'])
-            && request.resource.data.name is string && request.resource.data.name.size() <= 100));
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'role'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100
+        && validRole(request.resource.data.role);
     }
 
     match /weddings/{wid} {
