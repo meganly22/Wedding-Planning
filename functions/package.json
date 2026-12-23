@@ -1,0 +1,13 @@
+{
+  "name": "wedding-planner-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": { "node": "24" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.1.0"
+  }
+}
