@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { validateRequest, checkQuota, monthKey, HARD_MAX_TOKENS } = require('./validate');
+const { validateRequest, checkQuota, monthKey, normalizeEmail, HARD_MAX_TOKENS } = require('./validate');
 
 const ok = { weddingId: 'abc-123', system: 'sys', user: 'hello', maxTokens: 100 };
 
@@ -43,4 +43,12 @@ test('quota allows until the limit then blocks', () => {
 });
 test('monthKey is YYYY-MM in UTC', () => {
   assert.strictEqual(monthKey(new Date('2026-12-31T23:59:59Z')), '2026-12');
+});
+
+test('normalizeEmail lowercases/trims valid addresses', () => {
+  assert.strictEqual(normalizeEmail('  Jane.Doe+x@Gmail.COM '), 'jane.doe+x@gmail.com');
+});
+test('normalizeEmail rejects unsafe or malformed input', () => {
+  for (const e of ['', 'nope', 'a@b', 'a b@c.com', 'a/b@c.com', 'a@b/c.com', "a'@b.com", '<a>@b.com', 5, null, undefined, 'a'.repeat(250) + '@b.com'])
+    assert.strictEqual(normalizeEmail(e), null, String(e));
 });

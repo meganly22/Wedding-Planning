@@ -223,7 +223,8 @@ body.viewer .kb-card{cursor:default;}
   <div style="background:#fff;border:1px solid #ede6de;border-radius:16px;padding:40px 36px;width:92%;max-width:400px;text-align:center;">
     <div style="font-size:32px;margin-bottom:8px;">💍</div>
     <h1 style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:6px;">Wedding Planner</h1>
-    <p style="font-size:13px;color:#888;margin-bottom:22px;">Sign in or create an account</p>
+    <p style="font-size:13px;color:#888;margin-bottom:6px;">Sign in or create an account</p>
+    <p style="font-size:11px;color:#aaa;margin-bottom:18px;">Wedding Planner is invite-only. You'll need an invitation to create or join a wedding.</p>
     <input type="email" id="auth-email" placeholder="Email" autocomplete="email" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
     <input type="password" id="auth-pw" placeholder="Password (min 8 characters)" autocomplete="current-password" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
     <div id="auth-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;text-align:left;"></div>
@@ -241,9 +242,25 @@ body.viewer .kb-card{cursor:default;}
     <h1 style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:4px;">Your weddings</h1>
     <p style="font-size:12px;color:#aaa;margin-bottom:18px;"><span id="ws-email"></span> · <a href="#" id="ws-signout" style="color:#aaa;">Sign out</a></p>
 
+    <div id="verify-banner" style="display:none;background:#fff6e5;border:1px solid #f0d9a8;border-radius:10px;padding:12px 14px;margin-bottom:14px;text-align:left;font-size:12px;color:#7a5a12;">
+      <div style="font-weight:700;margin-bottom:4px;">Verify your email to create or join weddings and use AI</div>
+      <div id="verify-msg" style="margin-bottom:8px;">We sent a link to your email. Click it, then come back and press the button below.</div>
+      <button id="verify-check-btn" class="btn bp" style="font-size:12px;padding:6px 12px;">I've verified</button>
+      <button id="verify-resend-btn" class="btn bs" style="font-size:12px;padding:6px 12px;">Resend email</button>
+    </div>
     <div id="my-weddings" style="text-align:left;margin-bottom:14px;"></div>
+    <div id="admin-card" style="display:none;border:1px solid #ede6de;border-radius:10px;padding:14px;margin-bottom:14px;text-align:left;">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">📨 Invitations (admin)</div>
+      <input type="email" id="inv-email" placeholder="Invitee's email" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#666;margin-bottom:10px;cursor:pointer;"><input type="checkbox" id="inv-create" checked> Can create their own weddings</label>
+      <div id="inv-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
+      <button id="inv-btn" class="btn bp" style="width:100%;font-size:13px;">Create invite</button>
+      <div id="inv-out" style="display:none;font-size:12px;margin-top:10px;word-break:break-all;"></div>
+      <div id="inv-list" style="margin-top:12px;font-size:12px;"></div>
+    </div>
+    <div id="invite-only-note" style="display:none;background:#f7f2ec;border-radius:10px;padding:12px 14px;margin-bottom:12px;text-align:left;font-size:12px;color:#777;"></div>
 
-    <div style="border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
+    <div id="create-card" style="display:none;border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
       <div style="font-size:13px;font-weight:700;margin-bottom:10px;">✨ Create a new wedding</div>
       <input type="text" id="new-wedding-name" placeholder="e.g. Sarah &amp; James" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
       <div id="new-wedding-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
@@ -644,6 +661,7 @@ function randomToken(){ const a=new Uint8Array(16); crypto.getRandomValues(a); r
 
 // ── AUTH ───────────────────────────────────────────────────────────────────
 function authMsg(e){
+  if(/invite-only|PERMISSION_DENIED/.test(e.message||'')) return 'Wedding Planner is invite-only. Sign up with the email address you were invited at, or ask for an invitation.';
   const m={ 'auth/invalid-email':'That email address looks invalid.', 'auth/user-not-found':'Incorrect email or password.',
     'auth/wrong-password':'Incorrect email or password.', 'auth/invalid-credential':'Incorrect email or password.',
     'auth/email-already-in-use':'An account with that email already exists — try signing in.',
@@ -662,7 +680,7 @@ async function signUp(){
   const email=$('auth-email').value.trim(), pw=$('auth-pw').value;
   if(!email||!pw){ showErr('auth-err','Enter an email and a password.'); return; }
   if(pw.length<8){ showErr('auth-err','Password must be at least 8 characters.'); return; }
-  try{ await auth.createUserWithEmailAndPassword(email,pw); }catch(e){ showErr('auth-err',authMsg(e)); }
+  try{ const cred=await auth.createUserWithEmailAndPassword(email,pw); cred.user.sendEmailVerification().catch(()=>{}); }catch(e){ showErr('auth-err',authMsg(e)); }
 }
 async function resetPassword(){
   showErr('auth-err',''); $('auth-ok').style.display='none';
@@ -678,6 +696,18 @@ async function showWeddingScreen(){
   $('auth-screen').style.display='none';
   $('wedding-screen').style.display='flex';
   $('ws-email').textContent=currentUser.email||'';
+  $('verify-banner').style.display=currentUser.emailVerified?'none':'block';
+  let canCreate=false;
+  if(currentUser.emailVerified){
+    try{ const a=await db.collection('allowedEmails').doc((currentUser.email||'').toLowerCase()).get(); canCreate=a.exists&&a.data().canCreate!==false; }catch(e){}
+  }
+  $('create-card').style.display=canCreate?'block':'none';
+  if(currentUser.emailVerified) loadAdmin();
+  const note=$('invite-only-note');
+  note.style.display=canCreate?'none':'block';
+  note.textContent=currentUser.emailVerified
+    ? 'Wedding Planner is invite-only. If someone invited you to their wedding, paste your invite link below. To create your own wedding, ask for an invitation.'
+    : 'Once your email is verified, we\'ll check whether you\'ve been invited to create a wedding. If someone sent you a wedding invite link, you can paste it below after verifying.';
   const box=$('my-weddings'); box.innerHTML='';
   try{
     const snap=await db.collection('users').doc(currentUser.uid).collection('weddings').get();
@@ -692,6 +722,64 @@ async function showWeddingScreen(){
       });
     }
   }catch(e){ console.error(e); }
+}
+
+async function resendVerification(){
+  try{ await currentUser.sendEmailVerification(); $('verify-msg').textContent='Sent again — check your inbox (and spam).'; }
+  catch(e){ $('verify-msg').textContent=e.code==='auth/too-many-requests'?'Please wait a few minutes before requesting another email.':'Could not send: '+e.message; }
+}
+async function recheckVerification(){
+  try{ await currentUser.reload(); await currentUser.getIdToken(true); }catch(e){}
+  if(currentUser.emailVerified){ toast('Email verified'); await showWeddingScreen(); }
+  else $('verify-msg').textContent='Not verified yet — click the link in the email first, then try again.';
+}
+function requireVerified(errId){
+  if(currentUser.emailVerified) return true;
+  showErr(errId,'Verify your email first (see the notice at the top).');
+  return false;
+}
+
+// ── INVITATIONS (admin only; enforced server-side) ─────────────────────────
+const _fn=firebase.app().functions('us-central1');
+const fnCreateInvite=_fn.httpsCallable('createInvite');
+const fnListInvites=_fn.httpsCallable('listInvites');
+const fnRevokeInvite=_fn.httpsCallable('revokeInvite');
+function signupLink(email){ return location.origin+location.pathname+'?invite='+encodeURIComponent(email); }
+async function loadAdmin(){
+  try{ const r=await fnListInvites(); $('admin-card').style.display='block'; renderInvites(r.data.invites||[]); }
+  catch(e){ $('admin-card').style.display='none'; }
+}
+function renderInvites(list){
+  $('inv-list').innerHTML=list.length?list.map(i=>
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-top:1px solid #f1ebe4;">'+
+    '<span>'+esc(i.email)+' <span style="color:#aaa;">'+(i.accepted?'· joined':'· pending')+(i.canCreate?'':' · join only')+'</span></span>'+
+    '<span style="white-space:nowrap;"><button class="bsm bs" data-act="copy" data-email="'+esc(i.email)+'">Copy link</button> <button class="bsm bd" data-act="revoke" data-email="'+esc(i.email)+'">Revoke</button></span></div>'
+  ).join(''):'<div style="color:#aaa;">No invitations yet.</div>';
+}
+async function sendInvite(){
+  showErr('inv-err','');
+  const email=$('inv-email').value.trim();
+  if(!email){ showErr('inv-err','Enter an email address.'); return; }
+  const btn=$('inv-btn'); btn.disabled=true;
+  try{
+    const r=await fnCreateInvite({email, canCreate:$('inv-create').checked});
+    const link=signupLink(r.data.email);
+    const out=$('inv-out');
+    out.innerHTML='Invite created for '+esc(r.data.email)+'. Send them this link:<br><code style="user-select:all;">'+esc(link)+'</code>';
+    out.style.display='block';
+    $('inv-email').value='';
+    loadAdmin();
+  }catch(e){ showErr('inv-err',e.message||'Could not create invite.'); }
+  btn.disabled=false;
+}
+async function inviteAction(e){
+  const b=e.target.closest('button[data-act]'); if(!b) return;
+  const email=b.dataset.email;
+  if(b.dataset.act==='copy'){ try{ await navigator.clipboard.writeText(signupLink(email)); toast('Link copied'); }catch(_){ prompt('Copy this link:',signupLink(email)); } return; }
+  if(b.dataset.act==='revoke'){
+    if(!confirm('Revoke the invitation for '+email+'? If they already have an account it stays, but they can no longer create weddings.')) return;
+    try{ await fnRevokeInvite({email}); loadAdmin(); }catch(err){ alert('Failed: '+err.message); }
+  }
 }
 
 function switchWedding(){ localStorage.removeItem('wp-code'); location.reload(); }
@@ -729,6 +817,7 @@ async function enterWedding(wid){
 async function createWedding(){
   const name=$('new-wedding-name').value.trim();
   showErr('new-wedding-err','');
+  if(!requireVerified('new-wedding-err')) return;
   if(!name){ showErr('new-wedding-err','Enter a name for your wedding.'); return; }
   if(name.length>100){ showErr('new-wedding-err','Name is too long.'); return; }
   const btn=$('create-wedding-btn'); btn.textContent='Creating...'; btn.disabled=true;
@@ -739,7 +828,7 @@ async function createWedding(){
     await memberRef(wid,currentUser.uid).set({uid:currentUser.uid, role:'editor', email:currentUser.email||'', joined:ts});
     await myWeddingRef(wid).set({name, role:'editor'});
     await enterWedding(wid);
-  }catch(e){ showErr('new-wedding-err','Error: '+e.message); }
+  }catch(e){ showErr('new-wedding-err',e.code==='permission-denied'?'Your account hasn\'t been invited to create weddings yet.':'Error: '+e.message); }
   btn.textContent='Create wedding'; btn.disabled=false;
 }
 
@@ -753,6 +842,7 @@ function parseInviteCode(raw){
 
 async function joinWithCode(raw){
   showErr('join-err','');
+  if(!requireVerified('join-err')) return;
   const inv=parseInviteCode(raw||'');
   if(!inv){ showErr('join-err','That invite code doesn\'t look right.'); return; }
   const btn=$('join-btn'); btn.textContent='Joining...'; btn.disabled=true;
@@ -2010,6 +2100,14 @@ $('new-wedding-name').addEventListener('keydown', e=>{ if(e.key==='Enter') creat
 $('join-btn').addEventListener('click', ()=>joinWithCode($('join-code').value));
 $('join-code').addEventListener('keydown', e=>{ if(e.key==='Enter') joinWithCode($('join-code').value); });
 $('legacy-btn').addEventListener('click', claimLegacy);
+$('verify-resend-btn').addEventListener('click', resendVerification);
+$('inv-btn').addEventListener('click', sendInvite);
+$('inv-list').addEventListener('click', inviteAction);
+(function(){
+  const inv=new URLSearchParams(location.search).get('invite');
+  if(inv){ $('auth-email').value=inv; $('auth-ok').textContent="You've been invited. Choose a password and press Create account to join."; $('auth-ok').style.display='block'; }
+})();
+$('verify-check-btn').addEventListener('click', recheckVerification);
 </script>
 
 </body>
