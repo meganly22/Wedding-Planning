@@ -39,6 +39,7 @@ exports.claude = onCall(
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to use AI features.');
     const uid = request.auth.uid;
+    if (request.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'Verify your email to use AI features.');
 
     if (!request.app) {
       if (APP_CHECK_ENFORCE.value()) throw new HttpsError('failed-precondition', 'App verification failed. Reload the page and try again.');

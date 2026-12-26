@@ -241,6 +241,12 @@ body.viewer .kb-card{cursor:default;}
     <h1 style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:4px;">Your weddings</h1>
     <p style="font-size:12px;color:#aaa;margin-bottom:18px;"><span id="ws-email"></span> · <a href="#" id="ws-signout" style="color:#aaa;">Sign out</a></p>
 
+    <div id="verify-banner" style="display:none;background:#fff6e5;border:1px solid #f0d9a8;border-radius:10px;padding:12px 14px;margin-bottom:14px;text-align:left;font-size:12px;color:#7a5a12;">
+      <div style="font-weight:700;margin-bottom:4px;">Verify your email to create or join weddings and use AI</div>
+      <div id="verify-msg" style="margin-bottom:8px;">We sent a link to your email. Click it, then come back and press the button below.</div>
+      <button id="verify-check-btn" class="btn bp" style="font-size:12px;padding:6px 12px;">I've verified</button>
+      <button id="verify-resend-btn" class="btn bs" style="font-size:12px;padding:6px 12px;">Resend email</button>
+    </div>
     <div id="my-weddings" style="text-align:left;margin-bottom:14px;"></div>
 
     <div style="border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
@@ -662,7 +668,7 @@ async function signUp(){
   const email=$('auth-email').value.trim(), pw=$('auth-pw').value;
   if(!email||!pw){ showErr('auth-err','Enter an email and a password.'); return; }
   if(pw.length<8){ showErr('auth-err','Password must be at least 8 characters.'); return; }
-  try{ await auth.createUserWithEmailAndPassword(email,pw); }catch(e){ showErr('auth-err',authMsg(e)); }
+  try{ const cred=await auth.createUserWithEmailAndPassword(email,pw); cred.user.sendEmailVerification().catch(()=>{}); }catch(e){ showErr('auth-err',authMsg(e)); }
 }
 async function resetPassword(){
   showErr('auth-err',''); $('auth-ok').style.display='none';
@@ -678,6 +684,7 @@ async function showWeddingScreen(){
   $('auth-screen').style.display='none';
   $('wedding-screen').style.display='flex';
   $('ws-email').textContent=currentUser.email||'';
+  $('verify-banner').style.display=currentUser.emailVerified?'none':'block';
   const box=$('my-weddings'); box.innerHTML='';
   try{
     const snap=await db.collection('users').doc(currentUser.uid).collection('weddings').get();
@@ -692,6 +699,21 @@ async function showWeddingScreen(){
       });
     }
   }catch(e){ console.error(e); }
+}
+
+async function resendVerification(){
+  try{ await currentUser.sendEmailVerification(); $('verify-msg').textContent='Sent again — check your inbox (and spam).'; }
+  catch(e){ $('verify-msg').textContent=e.code==='auth/too-many-requests'?'Please wait a few minutes before requesting another email.':'Could not send: '+e.message; }
+}
+async function recheckVerification(){
+  try{ await currentUser.reload(); await currentUser.getIdToken(true); }catch(e){}
+  if(currentUser.emailVerified){ toast('Email verified'); await showWeddingScreen(); }
+  else $('verify-msg').textContent='Not verified yet — click the link in the email first, then try again.';
+}
+function requireVerified(errId){
+  if(currentUser.emailVerified) return true;
+  showErr(errId,'Verify your email first (see the notice at the top).');
+  return false;
 }
 
 function switchWedding(){ localStorage.removeItem('wp-code'); location.reload(); }
@@ -729,6 +751,7 @@ async function enterWedding(wid){
 async function createWedding(){
   const name=$('new-wedding-name').value.trim();
   showErr('new-wedding-err','');
+  if(!requireVerified('new-wedding-err')) return;
   if(!name){ showErr('new-wedding-err','Enter a name for your wedding.'); return; }
   if(name.length>100){ showErr('new-wedding-err','Name is too long.'); return; }
   const btn=$('create-wedding-btn'); btn.textContent='Creating...'; btn.disabled=true;
@@ -753,6 +776,7 @@ function parseInviteCode(raw){
 
 async function joinWithCode(raw){
   showErr('join-err','');
+  if(!requireVerified('join-err')) return;
   const inv=parseInviteCode(raw||'');
   if(!inv){ showErr('join-err','That invite code doesn\'t look right.'); return; }
   const btn=$('join-btn'); btn.textContent='Joining...'; btn.disabled=true;
@@ -2010,6 +2034,8 @@ $('new-wedding-name').addEventListener('keydown', e=>{ if(e.key==='Enter') creat
 $('join-btn').addEventListener('click', ()=>joinWithCode($('join-code').value));
 $('join-code').addEventListener('keydown', e=>{ if(e.key==='Enter') joinWithCode($('join-code').value); });
 $('legacy-btn').addEventListener('click', claimLegacy);
+$('verify-resend-btn').addEventListener('click', resendVerification);
+$('verify-check-btn').addEventListener('click', recheckVerification);
 </script>
 
 </body>

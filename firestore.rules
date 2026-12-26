@@ -7,6 +7,7 @@ service cloud.firestore {
     function weddingData(wid) { return get(/databases/$(database)/documents/weddings/$(wid)).data; }
     function isMember(wid) { return signedIn() && exists(memberPath(wid)); }
     function isEditor(wid) { return isMember(wid) && get(memberPath(wid)).data.role == 'editor'; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function validRole(r) { return r in ['editor', 'viewer']; }
 
     // Per-user list of weddings (convenience index only; real access is decided by /members).
@@ -21,7 +22,7 @@ service cloud.firestore {
     match /weddings/{wid} {
       allow read: if isMember(wid);
 
-      allow create: if signedIn()
+      allow create: if verified()
         && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'created'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.name is string
@@ -53,7 +54,7 @@ service cloud.firestore {
             // 1. the wedding's creator becomes its first editor
             (request.resource.data.role == 'editor' && weddingData(wid).get('ownerUid', null) == request.auth.uid)
             // 2. joining via an unrevoked invite link, with the role the invite grants
-            || (request.resource.data.get('inviteToken', '') is string
+            || (verified() && request.resource.data.get('inviteToken', '') is string
                 && request.resource.data.get('inviteToken', '') != ''
                 && exists(/databases/$(database)/documents/weddings/$(wid)/invites/$(request.resource.data.inviteToken))
                 && get(/databases/$(database)/documents/weddings/$(wid)/invites/$(request.resource.data.inviteToken)).data.role == request.resource.data.role)
