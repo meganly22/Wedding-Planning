@@ -62,4 +62,13 @@ function checkQuota(currentCount, limit) {
   return { allowed: currentCount < limit, remaining: Math.max(0, limit - currentCount - 1) };
 }
 
-module.exports = { validateRequest, monthKey, checkQuota, HARD_MAX_TOKENS };
+// Lowercased, trimmed email, or null if it is not a plain address safe to use as a Firestore doc ID.
+function normalizeEmail(raw) {
+  if (typeof raw !== 'string') return null;
+  const e = raw.trim().toLowerCase();
+  if (e.length > 254) return null;
+  if (!/^[^\s@'"<>\\\/]+@[^\s@'"<>\\\/]+\.[^\s@'"<>\\\/]+$/.test(e)) return null;
+  return e;
+}
+
+module.exports = { validateRequest, monthKey, checkQuota, normalizeEmail, HARD_MAX_TOKENS };

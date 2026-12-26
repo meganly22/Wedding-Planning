@@ -8,7 +8,8 @@ service cloud.firestore {
     function isMember(wid) { return signedIn() && exists(memberPath(wid)); }
     function isEditor(wid) { return isMember(wid) && get(memberPath(wid)).data.role == 'editor'; }
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
-    function invited() { return verified() && exists(/databases/$(database)/documents/allowedEmails/$(request.auth.token.email.lower())); }
+    function invited() { return verified() && exists(/databases/$(database)/documents/allowedEmails/$(request.auth.token.email.lower()))
+      && get(/databases/$(database)/documents/allowedEmails/$(request.auth.token.email.lower())).data.get('canCreate', true) == true; }
     function validRole(r) { return r in ['editor', 'viewer']; }
 
     // Platform invitations: one doc per invited email (lowercase). Managed only via the console/Admin SDK.

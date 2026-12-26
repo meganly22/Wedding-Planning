@@ -3,7 +3,8 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret, defineInt, defineString, defineBoolean } = require('firebase-functions/params');
 const admin = require('firebase-admin');
-const { validateRequest, monthKey, checkQuota } = require('./validate');
+const { beforeUserCreated, HttpsError: IdentityHttpsError } = require('firebase-functions/v2/identity');
+const { validateRequest, monthKey, checkQuota, normalizeEmail } = require('./validate');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -12,6 +13,8 @@ const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const AI_MONTHLY_LIMIT = defineInt('AI_MONTHLY_LIMIT', { default: 30 });
 const AI_MODEL = defineString('AI_MODEL', { default: 'claude-sonnet-4-6' });
 // Monitor mode by default: requests without a valid App Check token are logged, not rejected.
+// Comma-separated emails allowed to manage invitations. Prompted for at deploy time; never committed.
+const ADMIN_EMAILS = defineString('ADMIN_EMAILS');
 const APP_CHECK_ENFORCE = defineBoolean('APP_CHECK_ENFORCE', { default: false });
 
 // Reserves one unit of this user's monthly quota, or throws resource-exhausted.
@@ -105,3 +108,70 @@ exports.claude = onCall(
     return { text: block.text, remaining };
   }
 );
+
+// ── Invitations ────────────────────────────────────────────────────────────────
+function adminEmails() {
+  return ADMIN_EMAILS.value().split(',').map(normalizeEmail).filter(Boolean);
+}
+
+function requireAdmin(request) {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const email = normalizeEmail(request.auth.token.email);
+  if (request.auth.token.email_verified !== true || !email || !adminEmails().includes(email)) {
+    throw new HttpsError('permission-denied', 'Not allowed.');
+  }
+}
+
+const adminOpts = { region: 'us-central1', cors: true, maxInstances: 3 };
+
+exports.createInvite = onCall(adminOpts, async (request) => {
+  requireAdmin(request);
+  const email = normalizeEmail(request.data && request.data.email);
+  if (!email) throw new HttpsError('invalid-argument', 'Enter a valid email address.');
+  const canCreate = !(request.data && request.data.canCreate === false);
+  await db.doc(`allowedEmails/${email}`).set({
+    canCreate,
+    invitedBy: request.auth.uid,
+    created: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  return { email, canCreate };
+});
+
+exports.revokeInvite = onCall(adminOpts, async (request) => {
+  requireAdmin(request);
+  const email = normalizeEmail(request.data && request.data.email);
+  if (!email) throw new HttpsError('invalid-argument', 'Invalid email.');
+  await db.doc(`allowedEmails/${email}`).delete();
+  return { email };
+});
+
+exports.listInvites = onCall(adminOpts, async (request) => {
+  requireAdmin(request);
+  const snap = await db.collection('allowedEmails').limit(500).get();
+  const rows = snap.docs.map((d) => ({
+    email: d.id,
+    canCreate: d.data().canCreate !== false,
+    created: d.data().created ? d.data().created.toMillis() : 0,
+    accepted: false,
+  }));
+  for (let i = 0; i < rows.length; i += 100) {
+    const chunk = rows.slice(i, i + 100);
+    const res = await admin.auth().getUsers(chunk.map((r) => ({ email: r.email })));
+    const found = new Set(res.users.map((u) => (u.email || '').toLowerCase()));
+    chunk.forEach((r) => { r.accepted = found.has(r.email); });
+  }
+  rows.sort((a, b) => b.created - a.created);
+  return { invites: rows };
+});
+
+// Rejects account creation for any email that has not been invited (requires Identity Platform).
+exports.gateSignup = beforeUserCreated({ region: 'us-central1' }, async (event) => {
+  const email = normalizeEmail(event.data && event.data.email);
+  if (email) {
+    if (adminEmails().includes(email)) return;
+    const snap = await db.doc(`allowedEmails/${email}`).get();
+    if (snap.exists) return;
+  }
+  throw new IdentityHttpsError('permission-denied',
+    'Wedding Planner is invite-only. Sign up with the email address you were invited at, or ask for an invitation.');
+});
