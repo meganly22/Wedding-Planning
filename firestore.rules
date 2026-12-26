@@ -8,7 +8,14 @@ service cloud.firestore {
     function isMember(wid) { return signedIn() && exists(memberPath(wid)); }
     function isEditor(wid) { return isMember(wid) && get(memberPath(wid)).data.role == 'editor'; }
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function invited() { return verified() && exists(/databases/$(database)/documents/allowedEmails/$(request.auth.token.email.lower())); }
     function validRole(r) { return r in ['editor', 'viewer']; }
+
+    // Platform invitations: one doc per invited email (lowercase). Managed only via the console/Admin SDK.
+    match /allowedEmails/{email} {
+      allow get: if verified() && email == request.auth.token.email.lower();
+      allow list, write: if false;
+    }
 
     // Per-user list of weddings (convenience index only; real access is decided by /members).
     match /users/{uid}/weddings/{wid} {
@@ -22,7 +29,7 @@ service cloud.firestore {
     match /weddings/{wid} {
       allow read: if isMember(wid);
 
-      allow create: if verified()
+      allow create: if invited()
         && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'created'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.name is string

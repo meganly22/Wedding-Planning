@@ -223,7 +223,8 @@ body.viewer .kb-card{cursor:default;}
   <div style="background:#fff;border:1px solid #ede6de;border-radius:16px;padding:40px 36px;width:92%;max-width:400px;text-align:center;">
     <div style="font-size:32px;margin-bottom:8px;">💍</div>
     <h1 style="font-size:20px;font-weight:700;color:#8b5e52;margin-bottom:6px;">Wedding Planner</h1>
-    <p style="font-size:13px;color:#888;margin-bottom:22px;">Sign in or create an account</p>
+    <p style="font-size:13px;color:#888;margin-bottom:6px;">Sign in or create an account</p>
+    <p style="font-size:11px;color:#aaa;margin-bottom:18px;">Wedding Planner is invite-only. You'll need an invitation to create or join a wedding.</p>
     <input type="email" id="auth-email" placeholder="Email" autocomplete="email" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
     <input type="password" id="auth-pw" placeholder="Password (min 8 characters)" autocomplete="current-password" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
     <div id="auth-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;text-align:left;"></div>
@@ -248,8 +249,9 @@ body.viewer .kb-card{cursor:default;}
       <button id="verify-resend-btn" class="btn bs" style="font-size:12px;padding:6px 12px;">Resend email</button>
     </div>
     <div id="my-weddings" style="text-align:left;margin-bottom:14px;"></div>
+    <div id="invite-only-note" style="display:none;background:#f7f2ec;border-radius:10px;padding:12px 14px;margin-bottom:12px;text-align:left;font-size:12px;color:#777;"></div>
 
-    <div style="border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
+    <div id="create-card" style="display:none;border:1px solid #ede6de;border-radius:10px;padding:16px;margin-bottom:12px;text-align:left;">
       <div style="font-size:13px;font-weight:700;margin-bottom:10px;">✨ Create a new wedding</div>
       <input type="text" id="new-wedding-name" placeholder="e.g. Sarah &amp; James" style="width:100%;padding:9px 12px;border:1px solid #d8cfc6;border-radius:7px;font-size:13px;margin-bottom:8px;outline:none;">
       <div id="new-wedding-err" style="font-size:12px;color:#c0392b;margin-bottom:8px;display:none;"></div>
@@ -685,6 +687,16 @@ async function showWeddingScreen(){
   $('wedding-screen').style.display='flex';
   $('ws-email').textContent=currentUser.email||'';
   $('verify-banner').style.display=currentUser.emailVerified?'none':'block';
+  let canCreate=false;
+  if(currentUser.emailVerified){
+    try{ canCreate=(await db.collection('allowedEmails').doc((currentUser.email||'').toLowerCase()).get()).exists; }catch(e){}
+  }
+  $('create-card').style.display=canCreate?'block':'none';
+  const note=$('invite-only-note');
+  note.style.display=canCreate?'none':'block';
+  note.textContent=currentUser.emailVerified
+    ? 'Wedding Planner is invite-only. If someone invited you to their wedding, paste your invite link below. To create your own wedding, ask for an invitation.'
+    : 'Once your email is verified, we\'ll check whether you\'ve been invited to create a wedding. If someone sent you a wedding invite link, you can paste it below after verifying.';
   const box=$('my-weddings'); box.innerHTML='';
   try{
     const snap=await db.collection('users').doc(currentUser.uid).collection('weddings').get();
@@ -762,7 +774,7 @@ async function createWedding(){
     await memberRef(wid,currentUser.uid).set({uid:currentUser.uid, role:'editor', email:currentUser.email||'', joined:ts});
     await myWeddingRef(wid).set({name, role:'editor'});
     await enterWedding(wid);
-  }catch(e){ showErr('new-wedding-err','Error: '+e.message); }
+  }catch(e){ showErr('new-wedding-err',e.code==='permission-denied'?'Your account hasn\'t been invited to create weddings yet.':'Error: '+e.message); }
   btn.textContent='Create wedding'; btn.disabled=false;
 }
 
